@@ -1,6 +1,6 @@
 import type { Route } from "./+types/universe";
 import { useEffect, useState } from "react";
-import { Link, useFetcher, useLoaderData } from "react-router";
+import { Link, useLoaderData, useFetcher } from "react-router";
 import { Button } from "~/components/ui/button";
 import { ThemeToggle } from "~/components/theme-toggle";
 import type { SharedThought } from "~/lib/ipfs";
@@ -15,21 +15,6 @@ export function meta({}: Route.MetaArgs) {
   ];
 }
 
-type UniverseThought = {
-  id: string;
-  text: string;
-  x: number;
-  y: number;
-  rotation: number;
-  scale: number;
-  opacity: number;
-  sentAt: number;
-  isShared?: boolean;
-  authorId?: string;
-};
-
-const UNIVERSE_STORAGE_KEY = "mind-break-universe";
-
 export async function loader() {
   try {
     const response = await fetch("/api/universe");
@@ -41,48 +26,41 @@ export async function loader() {
   }
 }
 
-function useUniverseThoughts() {
-  const [localThoughts, setLocalThoughts] = useState<UniverseThought[]>([]);
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(UNIVERSE_STORAGE_KEY);
-      if (raw) setLocalThoughts(JSON.parse(raw));
-    } catch {}
-  }, []);
-
-  return localThoughts;
-}
-
 export default function Universe() {
-  const { sharedThoughts, authorId } = useLoaderData<typeof loader>();
-  const localThoughts = useUniverseThoughts();
+  const { sharedThoughts: initialThoughts, authorId } = useLoaderData<typeof loader>();
+  const [thoughts, setThoughts] = useState(initialThoughts);
   const [isLoaded, setIsLoaded] = useState(false);
   const fetcher = useFetcher();
 
-  // Combine local and shared thoughts
-  const allThoughts = [
-    ...localThoughts.map(t => ({ ...t, isShared: false })),
-    ...sharedThoughts.map(t => ({
-      id: t.id,
-      text: t.text,
-      x: t.position.x,
-      y: t.position.y,
-      rotation: t.position.rotation,
-      scale: t.position.scale,
-      opacity: t.position.opacity,
-      sentAt: t.timestamp,
-      isShared: true,
-      authorId: t.authorId,
-    })),
-  ];
+  // Convert shared thoughts to display format
+  const displayThoughts = thoughts.map(t => ({
+    id: t.id,
+    text: t.text,
+    x: t.position.x,
+    y: t.position.y,
+    rotation: t.position.rotation,
+    scale: t.position.scale,
+    opacity: t.position.opacity,
+    sentAt: t.timestamp,
+    authorId: t.authorId,
+  }));
 
   useEffect(() => {
     setIsLoaded(true);
-    // Poll for new thoughts every 30 seconds
-    const interval = setInterval(() => {
-      fetcher.load("/api/universe");
-    }, 30000);
+    
+    // Poll for new thoughts every 5 seconds for real-time updates
+    const interval = setInterval(async () => {
+      try {
+        const response = await fetch("/api/universe");
+        const data = await response.json();
+        if (data.thoughts) {
+          setThoughts(data.thoughts);
+        }
+      } catch (error) {
+        console.error("Failed to poll universe:", error);
+      }
+    }, 5000);
+    
     return () => clearInterval(interval);
   }, []);
 
@@ -138,7 +116,7 @@ export default function Universe() {
 
       {/* Floating thoughts */}
       <main className="flex-1 relative">
-        {allThoughts.length === 0 ? (
+        {displayThoughts.length === 0 ? (
           <div className="absolute inset-0 flex items-center justify-center">
             <p className="text-white/50 font-sans text-sm">
               The universe is waiting for thoughts to be shared...
@@ -146,15 +124,13 @@ export default function Universe() {
           </div>
         ) : (
           <div className="absolute inset-0">
-            {allThoughts.map((thought, index) => (
+            {displayThoughts.map((thought, index) => (
               <div
                 key={thought.id}
                 className={`absolute p-4 rounded-lg backdrop-blur-sm border
                   font-typewriter text-sm max-w-xs transition-all duration-1000
-                  ${thought.isShared 
-                    ? 'bg-purple/10 border-purple/20 text-purple/90' 
-                    : 'bg-white/5 border-white/10 text-white/80'}
-                  ${thought.authorId === authorId ? 'ring-2 ring-white/20' : ''}
+                  bg-white/5 border-white/10 text-white/80
+                  ${thought.authorId === authorId ? 'ring-2 ring-purple/30' : ''}
                   ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
                 style={{
                   left: `${thought.x}%`,
@@ -171,11 +147,9 @@ export default function Universe() {
                   <time className="text-xs opacity-60 font-sans">
                     {new Date(thought.sentAt).toLocaleDateString()}
                   </time>
-                  {thought.isShared && (
-                    <span className="text-xs opacity-40 font-sans">
-                      {thought.authorId === authorId ? 'You' : 'Anonymous'}
-                    </span>
-                  )}
+                  <span className="text-xs opacity-40 font-sans">
+                    {thought.authorId === authorId ? 'You' : 'Anonymous'}
+                  </span>
                 </div>
               </div>
             ))}
@@ -183,16 +157,10 @@ export default function Universe() {
         )}
       </main>
       
-      {/* Legend */}
-      <div className="absolute bottom-20 left-6 space-y-2 text-xs font-sans">
-        <div className="flex items-center gap-2 text-white/50">
-          <div className="w-3 h-3 rounded bg-white/10 border border-white/20" />
-          <span>Your local thoughts</span>
-        </div>
-        <div className="flex items-center gap-2 text-white/50">
-          <div className="w-3 h-3 rounded bg-purple/10 border border-purple/20" />
-          <span>Shared with the world</span>
-        </div>
+      {/* Info */}
+      <div className="absolute bottom-20 left-6 text-xs font-sans text-white/50">
+        <p>Thoughts shared via IPFS</p>
+        <p className="mt-1 opacity-70">Updates every 5 seconds</p>
       </div>
     </div>
   );

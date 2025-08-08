@@ -18,8 +18,8 @@ export async function action({ request }: Route.ActionArgs) {
   }
 
   try {
-    const data = await request.json();
-    const thought = await ipfsService.uploadThought(data);
+    const thoughtData = await request.json();
+    const thought = await ipfsService.uploadThought(thoughtData);
     return data({ success: true, thought });
   } catch (error) {
     console.error("Failed to upload thought:", error);

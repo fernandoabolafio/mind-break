@@ -73,58 +73,32 @@ function useThoughts() {
     setThoughts((prev) => prev.filter((t) => t.id !== id));
   }
 
-  async function sendToUniverse(thought: Thought, shareGlobally: boolean = false) {
-    const universeThought: UniverseThought = {
-      id: thought.id,
-      text: thought.text,
-      x: 10 + Math.random() * 70, // Keep within 10-80% to avoid edges
-      y: 10 + Math.random() * 70,
-      rotation: -10 + Math.random() * 20,
-      scale: 0.9 + Math.random() * 0.3,
-      opacity: 0.6 + Math.random() * 0.4,
-      sentAt: Date.now(),
-    };
-
-    if (shareGlobally) {
-      // Share to IPFS (global universe)
-      try {
-        const response = await fetch('/api/universe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            text: thought.text,
-            x: universeThought.x,
-            y: universeThought.y,
-            rotation: universeThought.rotation,
-            scale: universeThought.scale,
-            opacity: universeThought.opacity,
-          }),
-        });
-        
-        if (!response.ok) {
-          throw new Error('Failed to share thought');
-        }
-      } catch (e) {
-        console.error("Failed to share to global universe:", e);
-        // Fall back to local universe
-        shareGlobally = false;
+  async function sendToUniverse(thought: Thought) {
+    // Share to IPFS universe
+    try {
+      const response = await fetch('/api/universe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: thought.text,
+          x: 10 + Math.random() * 70,
+          y: 10 + Math.random() * 70,
+          rotation: -10 + Math.random() * 20,
+          scale: 0.9 + Math.random() * 0.3,
+          opacity: 0.6 + Math.random() * 0.4,
+        }),
+      });
+      
+      if (!response.ok) {
+        throw new Error('Failed to share thought');
       }
+      
+      // Remove from personal thoughts after successful share
+      deleteThought(thought.id);
+    } catch (e) {
+      console.error("Failed to share to universe:", e);
+      alert("Failed to send thought to the universe. Please try again.");
     }
-    
-    if (!shareGlobally) {
-      // Add to local universe only
-      try {
-        const universeRaw = localStorage.getItem(UNIVERSE_STORAGE_KEY);
-        const universe: UniverseThought[] = universeRaw ? JSON.parse(universeRaw) : [];
-        universe.push(universeThought);
-        localStorage.setItem(UNIVERSE_STORAGE_KEY, JSON.stringify(universe));
-      } catch (e) {
-        console.error("Failed to send to local universe:", e);
-      }
-    }
-    
-    // Remove from personal thoughts
-    deleteThought(thought.id);
   }
 
   return { thoughts, addThought, deleteThought, sendToUniverse };
@@ -230,51 +204,15 @@ export default function Home() {
                       <p className="flex-1 whitespace-pre-wrap font-typewriter text-base leading-relaxed tracking-wide">
                         {t.text}
                       </p>
-                      <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <Button
                               variant="ghost"
                               size="icon"
-                              aria-label="Send to personal universe"
-                              onClick={() => sendToUniverse(t, false)}
+                              aria-label="Send to universe"
+                              onClick={() => sendToUniverse(t)}
                               className="h-8 w-8 text-muted-foreground hover:text-primary"
-                            >
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                width="16"
-                                height="16"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              >
-                                <path d="M12 2v6" />
-                                <path d="M12 16v6" />
-                                <path d="m4.93 4.93 4.24 4.24" />
-                                <path d="m14.83 14.83 4.24 4.24" />
-                                <path d="M2 12h6" />
-                                <path d="M16 12h6" />
-                                <path d="m4.93 19.07 4.24-4.24" />
-                                <path d="m14.83 9.17 4.24-4.24" />
-                                <circle cx="12" cy="12" r="2" />
-                              </svg>
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            <p>Send to your universe</p>
-                          </TooltipContent>
-                        </Tooltip>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label="Share with the world"
-                              onClick={() => sendToUniverse(t, true)}
-                              className="h-8 w-8 text-muted-foreground hover:text-purple"
                             >
                               <svg
                                 xmlns="http://www.w3.org/2000/svg"
@@ -294,7 +232,7 @@ export default function Home() {
                             </Button>
                           </TooltipTrigger>
                           <TooltipContent>
-                            <p>Share with the world</p>
+                            <p>Send to universe</p>
                           </TooltipContent>
                         </Tooltip>
                         <Tooltip>
